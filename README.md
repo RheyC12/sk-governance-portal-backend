@@ -4,7 +4,7 @@
 
 ## Project overview
 
-The original backend powers a civic-technology platform designed to support 563 registered youth and manage community events, educational assistance, governance information, and administration. This curated portfolio edition contains a selected event-time utility from the private operational API, condensed regression tests, and a high-level reliability case study.
+The original backend powers a civic-technology platform designed to support 563 registered youth and manage community events, educational assistance, governance information, and administration. This curated portfolio edition contains a selected event-time utility from the private operational API, reviewed regression tests, and a high-level reliability case study.
 
 It is **not** the full Express API or a deployable production clone. No database connection, live endpoint, user records, or credentials are included.
 
@@ -39,7 +39,7 @@ Prerequisite: Node.js 22 or newer. No external dependencies or database required
 npm test
 ```
 
-The curated suite contains 7 regression tests. See the Actions tab for remote CI results, when available.
+The curated suite contains 17 regression tests. See the Actions tab for remote CI results, when available.
 
 ## Scope and confidentiality
 
