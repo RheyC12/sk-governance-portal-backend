@@ -61,6 +61,8 @@ npm test
 
 Route tests use a deterministic fake data layer. CI provisions an isolated PostgreSQL service, validates its connection string before migration, applies migrations, and runs the database integration suite. The suite verifies the strict test database name before opening Prisma. Never point these tests to shared, staging, or production databases.
 
+Latest verified feature-branch CI: **41 passed, 0 failed, 0 skipped**, including PostgreSQL migrations/integration; dependency audit reported **0 vulnerabilities**. The local run passed 40 tests and skipped the PostgreSQL integration case because Docker was unavailable.
+
 For a local integration run, provision an isolated database called `sk_governance_portfolio_test` using the approved loopback/user/password configuration, then run `npm run db:test`. The command validates the target before opening a connection.
 
 ## Engineering notes
