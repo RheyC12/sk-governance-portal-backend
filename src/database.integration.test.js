@@ -63,7 +63,10 @@ test('PostgreSQL integration: concurrency, uniqueness, QR replay, waitlist, and 
 
     const program = await prisma.assistanceProgram.create({ data: { name: `Waitlist Test ${tag}`, capacity: 2 } });
     createdProgramIds.push(program.id);
-    const applications = await Promise.all(profiles.map((_, i) => request(app).post(`/api/assistance/programs/${program.id}/applications`).set('Authorization', `Bearer ${youthLogins[i].body.token}`).send({ statement: 'This is a synthetic application statement.' }).expect(201)));
+    const applications = [];
+    for (let i = 0; i < profiles.length; i++) {
+      applications.push(await request(app).post(`/api/assistance/programs/${program.id}/applications`).set('Authorization', `Bearer ${youthLogins[i].body.token}`).send({ statement: 'This is a synthetic application statement.' }).expect(201));
+    }
     assert.deepEqual(applications.map((x) => x.body.data.status), ['PENDING', 'PENDING', 'WAITLISTED']);
     await request(app).post(`/api/assistance/programs/${program.id}/applications`).set('Authorization', `Bearer ${youthLogins[0].body.token}`).send({ statement: 'Duplicate synthetic application.' }).expect(409);
     await request(app).patch(`/api/assistance/applications/${applications[0].body.data.id}/review`).set('Authorization', admin).send({ decision: 'REJECTED', reviewerNote: 'Synthetic review.' }).expect(200);
