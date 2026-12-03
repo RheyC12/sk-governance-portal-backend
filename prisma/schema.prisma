@@ -1,0 +1,97 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  STAFF
+  YOUTH
+}
+
+enum ApplicationStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  WAITLISTED
+}
+
+model User {
+  id           String         @id @default(cuid())
+  email        String         @unique
+  passwordHash String
+  displayName  String
+  role         Role
+  youth        YouthProfile?
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model YouthProfile {
+  id        String         @id @default(cuid())
+  userId    String?        @unique
+  user      User?          @relation(fields: [userId], references: [id], onDelete: SetNull)
+  reference String         @unique
+  firstName String
+  lastName  String
+  age       Int
+  barangay  String
+  createdAt DateTime       @default(now())
+  registrations Registration[]
+  applications AssistanceApplication[]
+  @@index([lastName, firstName])
+  @@index([barangay])
+}
+
+model Event {
+  id          String           @id @default(cuid())
+  title       String
+  description String
+  startsAt    DateTime
+  capacity    Int
+  registrations EventRegistration[]
+  createdAt   DateTime         @default(now())
+  @@index([startsAt])
+}
+
+model EventRegistration {
+  id           String      @id @default(cuid())
+  eventId      String
+  youthId      String
+  event        Event       @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  youth        YouthProfile @relation(fields: [youthId], references: [id], onDelete: Cascade)
+  ticketHash   String      @unique
+  checkedInAt  DateTime?
+  createdAt    DateTime    @default(now())
+  @@unique([eventId, youthId])
+  @@index([eventId, checkedInAt])
+}
+
+model AssistanceProgram {
+  id        String                  @id @default(cuid())
+  name      String
+  capacity  Int
+  usedSlots Int                     @default(0)
+  open      Boolean                 @default(true)
+  applications AssistanceApplication[]
+}
+
+model AssistanceApplication {
+  id          String            @id @default(cuid())
+  programId   String
+  youthId     String
+  program     AssistanceProgram @relation(fields: [programId], references: [id], onDelete: Cascade)
+  youth       YouthProfile      @relation(fields: [youthId], references: [id], onDelete: Cascade)
+  status      ApplicationStatus @default(PENDING)
+  statement   String
+  reviewerNote String?
+  reviewedAt  DateTime?
+  createdAt   DateTime          @default(now())
+  updatedAt   DateTime          @updatedAt
+  @@unique([programId, youthId])
+  @@index([programId, status, createdAt])
+}

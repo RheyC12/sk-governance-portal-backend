@@ -18,7 +18,7 @@ The design relies on database constraints, atomic updates, transactional busines
 - Capacity and waitlist positions remained consistent.
 - Validation failures returned HTTP 422 instead of an unexpected server error.
 
-These outcomes are summarized from the original private repository's dated engineering investigation. The database integration tests were not reproduced as part of this portfolio edition; no claim of current production test status is made.
+These outcomes are summarized from the original private repository's dated engineering investigation. This portfolio implementation adds a separate synthetic PostgreSQL integration test for capacity, uniqueness, waitlist promotion, QR replay prevention, and rollback. That suite runs in GitHub Actions with a disposable database; a local PostgreSQL integration run was unavailable during this implementation session. Neither result should be interpreted as current production test status.
 
 ## What this demonstrates
 
