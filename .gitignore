@@ -1,0 +1,10 @@
+node_modules/
+.env
+.env.*
+!.env.example
+*.log
+*.csv
+*.xlsx
+*.sql
+*.dump
+.DS_Store
