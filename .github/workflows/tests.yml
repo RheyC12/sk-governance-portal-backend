@@ -29,6 +29,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma generate
+        env:
+          DATABASE_URL: postgresql://portfolio:portfolio_local_only@localhost:5432/sk_governance_portfolio_test?schema=public
       - run: npx prisma migrate deploy
         env:
           DATABASE_URL: postgresql://portfolio:portfolio_local_only@localhost:5432/sk_governance_portfolio_test?schema=public
