@@ -1,5 +1,6 @@
 import 'dotenv/config';
 import { z } from 'zod';
+import { assertLocalPortfolioDatabase } from '../prisma/safety.js';
 
 const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
@@ -12,3 +13,4 @@ const envSchema = z.object({
 });
 
 export const config = envSchema.parse(process.env);
+assertLocalPortfolioDatabase(config.DATABASE_URL, config.NODE_ENV);

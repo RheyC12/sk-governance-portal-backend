@@ -8,9 +8,11 @@
     "start": "node src/server.js",
     "test": "node --test",
     "db:generate": "prisma generate",
-    "db:migrate": "prisma migrate dev",
-    "db:seed": "node prisma/seed.js",
-    "db:reset:demo": "node prisma/reset-demo.js"
+    "db:migrate": "node scripts/assert-db.js && prisma migrate dev",
+    "db:migrate:deploy": "node scripts/assert-db.js && prisma migrate deploy",
+    "db:seed": "node scripts/assert-db.js seed && node prisma/seed.js",
+    "db:reset:demo": "node scripts/assert-db.js reset && node prisma/reset-demo.js",
+    "db:test": "node scripts/assert-db.js && node scripts/run-db-integration.js"
   },
   "dependencies": {
     "@prisma/client": "6.12.0",

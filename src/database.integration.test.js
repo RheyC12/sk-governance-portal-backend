@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
 import bcrypt from 'bcryptjs';
 import request from 'supertest';
+import { assertLocalPortfolioDatabase } from '../prisma/safety.js';
 
 process.env.NODE_ENV = 'test';
 process.env.DATABASE_URL ??= 'postgresql://portfolio:portfolio_local_only@127.0.0.1:55432/sk_governance_portfolio_test?schema=public';
@@ -11,9 +12,11 @@ process.env.CORS_ORIGIN ??= 'http://localhost:5173';
 
 const enabled = process.env.RUN_DB_INTEGRATION === '1';
 test('PostgreSQL integration: concurrency, uniqueness, QR replay, waitlist, and rollback', { skip: !enabled }, async () => {
-  const url = new URL(process.env.DATABASE_URL);
-  assert.ok(['localhost', '127.0.0.1'].includes(url.hostname), 'integration DB must be local');
-  assert.equal(url.pathname.replace(/^\//, ''), 'sk_governance_portfolio_test', 'integration DB name must be explicitly isolated');
+  assert.equal(
+    assertLocalPortfolioDatabase(process.env.DATABASE_URL, process.env.NODE_ENV).pathname,
+    '/sk_governance_portfolio_test',
+    'integration tests require the explicitly isolated portfolio test database',
+  );
   const [{ PrismaClient }, { createApp }] = await Promise.all([import('@prisma/client'), import('./app.js')]);
   const prisma = new PrismaClient();
   const app = createApp(prisma);

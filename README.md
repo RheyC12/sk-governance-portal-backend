@@ -1,8 +1,10 @@
 # SK Governance Portal — Backend Demo
 
+[![Backend CI](https://github.com/RheyC12/sk-governance-portal-backend/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/RheyC12/sk-governance-portal-backend/actions/workflows/tests.yml)
+
 **Rhey Christian S. Verunque** · [Portfolio](https://rheyverunque-portfolio.vercel.app/) · [Frontend repository](https://github.com/RheyC12/sk-governance-portal-frontend)
 
-An independently runnable portfolio demonstration of a civic services API built with Node.js 22, Express, PostgreSQL, Prisma, Zod, and JWT. It uses fictional accounts and records only. This is a local demo, not an operational system or a production deployment.
+An independently runnable, synthetic reconstruction of civic-service workflows, built with Node.js 22, Express, PostgreSQL, Prisma, Zod, and JWT. It uses fictional accounts and records only. It is not connected to, nor a deployment of, the operational SK system.
 
 ## Features
 
@@ -34,7 +36,7 @@ npm run db:seed
 npm run db:reset:demo
 ```
 
-`db:seed` upserts the fictional accounts and fixtures. `db:reset:demo` deletes every row in the dedicated database and recreates the fixtures atomically. Both scripts require loopback PostgreSQL as user `portfolio` and database `sk_governance_portfolio`, and refuse to run when `NODE_ENV=production`. Keep these values scoped to the dedicated local Compose database.
+API startup, migration, seed, reset, and integration-test entry points validate the connection string before constructing a Prisma client or invoking Prisma CLI. Only loopback hosts (`localhost` or `127.0.0.1`), ports 5432/55432, user `portfolio`, the placeholder password `portfolio_local_only`, and databases `sk_governance_portfolio` or `sk_governance_portfolio_test` are accepted. Seed and reset further require the exact `sk_governance_portfolio` demo database; they reject the integration database. `NODE_ENV=production`, remote hosts, unexpected names, credentials, ports, or URL parameters are rejected. `db:reset:demo` deletes every row only in the approved demo database and recreates fixtures atomically.
 
 On PowerShell, use `Copy-Item .env.example .env` for the first command. The example JWT secret is a local placeholder; replace it with a random value for local use. Never use demo credentials or example secrets outside this local demo.
 
@@ -57,9 +59,9 @@ API base: `http://127.0.0.1:4000/api` (also reachable as `http://localhost:4000/
 npm test
 ```
 
-Route tests use a deterministic fake data layer. Database integration tests run only when `RUN_DB_INTEGRATION=1` and `DATABASE_URL` points to a local PostgreSQL database named exactly `sk_governance_portfolio_test`. CI provisions this isolated database, applies migrations, and runs the integration suite. Never point these tests to shared, staging, or production databases.
+Route tests use a deterministic fake data layer. CI provisions an isolated PostgreSQL service, validates its connection string before migration, applies migrations, and runs the database integration suite. The suite verifies the strict test database name before opening Prisma. Never point these tests to shared, staging, or production databases.
 
-For a local integration run, provision an isolated database called `sk_governance_portfolio_test`, apply migrations with its connection string, then run `RUN_DB_INTEGRATION=1 npm test` (PowerShell: `$env:RUN_DB_INTEGRATION='1'; npm test`).
+For a local integration run, provision an isolated database called `sk_governance_portfolio_test` using the approved loopback/user/password configuration, then run `npm run db:test`. The command validates the target before opening a connection.
 
 ## Engineering notes
 

@@ -1,8 +1,8 @@
 import { PrismaClient } from '@prisma/client';
-import { assertLocalPortfolioDatabase } from './safety.js';
+import { assertDemoDatabase } from './safety.js';
 import { seedSyntheticData } from './seed-data.js';
 
-assertLocalPortfolioDatabase();
+assertDemoDatabase();
 const prisma = new PrismaClient();
 try {
   await seedSyntheticData(prisma);

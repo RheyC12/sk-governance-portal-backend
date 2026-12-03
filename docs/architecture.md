@@ -23,7 +23,7 @@ flowchart LR
 - QR codes encode bearer tokens. Only hashes are persisted, but screenshots and logs must not capture issued tokens. The demo does not bind tickets to a device.
 - The Compose database is local and loopback-only. CI runs a separate disposable PostgreSQL service. Do not point either at an operational database.
 - The API listens on `127.0.0.1` by default. Changing `HOST` to a non-loopback interface exposes the demo to other devices on that network; do so only in a trusted, isolated environment.
-- Demo seed and reset scripts require loopback PostgreSQL, database user `portfolio`, and database name `sk_governance_portfolio`. Reset deletes every row in that dedicated database and reseeds synthetic fixtures inside one transaction.
+- Runtime configuration and database command entry points reject every target except loopback PostgreSQL (ports 5432/55432), the synthetic `portfolio` / `portfolio_local_only` credentials, and explicitly named demo or test databases. Production mode and unexpected URL parameters are refused before a Prisma client or migration command is opened. Reset is limited to the dedicated demo database and reseeds synthetic fixtures inside one transaction.
 
 ## Data minimization
 
