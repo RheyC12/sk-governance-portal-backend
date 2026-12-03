@@ -22,6 +22,8 @@ flowchart LR
 - Capacity and duplicate rules are enforced through unique constraints, row locks, and atomic transactions so parallel requests cannot bypass UI checks.
 - QR codes encode bearer tokens. Only hashes are persisted, but screenshots and logs must not capture issued tokens. The demo does not bind tickets to a device.
 - The Compose database is local and loopback-only. CI runs a separate disposable PostgreSQL service. Do not point either at an operational database.
+- The API listens on `127.0.0.1` by default. Changing `HOST` to a non-loopback interface exposes the demo to other devices on that network; do so only in a trusted, isolated environment.
+- Demo seed and reset scripts require loopback PostgreSQL, database user `portfolio`, and database name `sk_governance_portfolio`. Reset deletes every row in that dedicated database and reseeds synthetic fixtures inside one transaction.
 
 ## Data minimization
 

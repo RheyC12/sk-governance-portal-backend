@@ -2,7 +2,7 @@ import { config } from './config.js';
 import { prisma } from './db.js';
 import { createApp } from './app.js';
 
-const server = createApp(prisma).listen(config.PORT, () => console.log(`Portfolio API listening on http://localhost:${config.PORT}`));
+const server = createApp(prisma).listen(config.PORT, config.HOST, () => console.log(`Portfolio API listening on http://${config.HOST}:${config.PORT}`));
 
 async function shutdown() {
   server.close(async () => {

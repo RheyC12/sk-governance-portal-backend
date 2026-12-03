@@ -26,7 +26,11 @@ beforeEach(() => {
         ? { id: 'user-youth', email: 'youth@example.test', displayName: 'Demo Youth', role: 'YOUTH', passwordHash }
         : null },
     youthProfile: { findMany: async () => [], count: async () => 0 },
-    event: { create: async ({ data }) => ({ id: 'event-1', ...data }) },
+    event: {
+      create: async ({ data }) => ({ id: 'event-1', ...data }),
+      findMany: async ({ where }) => { db.event.lastWhere = where; db.event.lastNow = where?.startsAt?.gte ?? where?.startsAt?.lt; return []; },
+    },
+    eventRegistration: { findFirst: async () => null, updateMany: async () => ({ count: 0 }) },
   };
   app = createApp(db);
 });
@@ -93,10 +97,70 @@ test('invalid pagination is rejected instead of silently truncated', async () =>
   await request(app).get('/api/youth?pageSize=1000').set('Authorization', `Bearer ${login.body.token}`).expect(422);
 });
 
+test('youth registration history omits ticket hashes and other users’ records', async () => {
+  db.youthProfile.findUnique = async () => ({ id: 'youth-profile-1' });
+  let query;
+  db.eventRegistration.findMany = async (args) => { query = args; return [{ id: 'registration-1', event: { id: 'event-1' } }]; };
+  const login = await request(app).post('/api/auth/login').send({ email: 'youth@example.test', password: 'correct-demo-password' });
+  const response = await request(app).get('/api/me/registrations').set('Authorization', `Bearer ${login.body.token}`).expect(200);
+  assert.deepEqual(query.where, { youthId: 'youth-profile-1' });
+  assert.equal(Object.hasOwn(response.body.data[0], 'ticketHash'), false);
+});
+
 test('unknown API paths use the common error envelope', async () => {
   const login = await request(app).post('/api/auth/login').send({ email: 'admin@example.test', password: 'correct-demo-password' });
   const response = await request(app).get('/api/no-such-route').set('Authorization', `Bearer ${login.body.token}`).expect(404);
   assert.equal(response.body.error.code, 'ROUTE_NOT_FOUND');
+});
+
+test('rate-limit responses use the documented nested JSON envelope', async () => {
+  let response;
+  for (let i = 0; i < 11; i++) {
+    response = await request(app).post('/api/auth/login').send({ email: `missing-${i}@example.test`, password: 'bad' });
+  }
+  assert.equal(response.status, 429);
+  assert.deepEqual(response.body, { error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again shortly.' } });
+});
+
+test('event listing separates upcoming and past events with documented query filters', async () => {
+  const login = await request(app).post('/api/auth/login').send({ email: 'admin@example.test', password: 'correct-demo-password' });
+  await request(app).get('/api/events').set('Authorization', `Bearer ${login.body.token}`).expect(200);
+  assert.deepEqual(db.event.lastWhere, { startsAt: { gte: db.event.lastNow } });
+  await request(app).get('/api/events?status=past').set('Authorization', `Bearer ${login.body.token}`).expect(200);
+  assert.deepEqual(db.event.lastWhere, { startsAt: { lt: db.event.lastNow } });
+  await request(app).get('/api/events?status=all').set('Authorization', `Bearer ${login.body.token}`).expect(200);
+  assert.deepEqual(db.event.lastWhere, {});
+});
+
+test('youth can reissue their own unscanned ticket and receive a replacement QR', async () => {
+  db.youthProfile.findUnique = async () => ({ id: 'youth-profile-1' });
+  db.eventRegistration.findFirst = async ({ where }) => {
+    assert.equal(where.youthId, 'youth-profile-1');
+    assert.equal(where.eventId, 'event-1');
+    return { id: 'registration-1', ticketHash: 'old-hash', checkedInAt: null };
+  };
+  db.eventRegistration.updateMany = async ({ where, data }) => {
+    assert.equal(where.youthId, 'youth-profile-1');
+    assert.equal(where.ticketHash, 'old-hash');
+    assert.equal(where.checkedInAt, null);
+    db.eventRegistration.replacementHash = data.ticketHash;
+    return { count: 1 };
+  };
+  const login = await request(app).post('/api/auth/login').send({ email: 'youth@example.test', password: 'correct-demo-password' });
+  const response = await request(app).post('/api/events/event-1/registrations/registration-1/ticket/reissue').set('Authorization', `Bearer ${login.body.token}`).expect(200);
+  assert.equal(response.body.data.id, 'registration-1');
+  assert.notEqual(response.body.data.ticketToken, 'old-hash');
+  assert.match(response.body.data.qrDataUrl, /^data:image\/png;base64,/);
+  assert.equal(typeof db.eventRegistration.replacementHash, 'string');
+});
+
+test('youth cannot reissue another account’s ticket or reissue after check-in', async () => {
+  db.youthProfile.findUnique = async () => ({ id: 'youth-profile-1' });
+  const login = await request(app).post('/api/auth/login').send({ email: 'youth@example.test', password: 'correct-demo-password' });
+  await request(app).post('/api/events/event-1/registrations/other-registration/ticket/reissue').set('Authorization', `Bearer ${login.body.token}`).expect(404);
+  db.eventRegistration.findFirst = async () => ({ id: 'registration-1', ticketHash: 'old-hash', checkedInAt: new Date() });
+  const response = await request(app).post('/api/events/event-1/registrations/registration-1/ticket/reissue').set('Authorization', `Bearer ${login.body.token}`).expect(409);
+  assert.equal(response.body.error.code, 'ATTENDANCE_RECORDED');
 });
 
 test('unexpected storage errors return a generic response without leaking internals', async () => {

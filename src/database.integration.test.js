@@ -51,9 +51,16 @@ test('PostgreSQL integration: concurrency, uniqueness, QR replay, waitlist, and 
     const winner = attempts.find((x) => x.status === 201);
     const winnerUser = profiles[0].id === (await prisma.eventRegistration.findFirst({ where: { eventId: event.id } }))?.youthId ? 0 : 1;
     await request(app).post(`/api/events/${event.id}/registrations`).set('Authorization', `Bearer ${youthLogins[winnerUser].body.token}`).expect(409);
-    const scan = { ticketToken: winner.body.data.ticketToken };
+    const registration = await prisma.eventRegistration.findFirst({ where: { eventId: event.id } });
+    await request(app).post(`/api/events/${event.id}/registrations/${registration.id}/ticket/reissue`).set('Authorization', `Bearer ${youthLogins[1 - winnerUser].body.token}`).expect(404);
+    const reissued = await request(app).post(`/api/events/${event.id}/registrations/${registration.id}/ticket/reissue`).set('Authorization', `Bearer ${youthLogins[winnerUser].body.token}`).expect(200);
+    assert.notEqual(reissued.body.data.ticketToken, winner.body.data.ticketToken);
+    const scan = { ticketToken: reissued.body.data.ticketToken };
+    await request(app).post(`/api/events/${event.id}/attendance`).set('Authorization', admin).send({ ticketToken: winner.body.data.ticketToken }).expect(404);
     await request(app).post(`/api/events/${event.id}/attendance`).set('Authorization', admin).send(scan).expect(200);
     await request(app).post(`/api/events/${event.id}/attendance`).set('Authorization', admin).send(scan).expect(409);
+    const afterCheckIn = await request(app).post(`/api/events/${event.id}/registrations/${registration.id}/ticket/reissue`).set('Authorization', `Bearer ${youthLogins[winnerUser].body.token}`).expect(409);
+    assert.equal(afterCheckIn.body.error.code, 'ATTENDANCE_RECORDED');
     await request(app).post(`/api/events/${event.id}/attendance`).set('Authorization', admin).send({ ticketToken: crypto.randomBytes(32).toString('base64url') }).expect(404);
 
     const duplicateEvent = await prisma.event.create({ data: { title: `Duplicate Test ${tag}`, description: 'Synthetic integration fixture', startsAt: new Date(Date.now() + 2 * 86400000), capacity: 3 } });
@@ -75,12 +82,24 @@ test('PostgreSQL integration: concurrency, uniqueness, QR replay, waitlist, and 
     assert.equal((await prisma.assistanceProgram.findUnique({ where: { id: program.id } })).usedSlots, 2);
     await request(app).patch(`/api/assistance/applications/${applications[2].body.data.id}/review`).set('Authorization', admin).send({ decision: 'APPROVED' }).expect(200);
 
-    const before = await prisma.assistanceApplication.count({ where: { programId: program.id } });
+    const rollbackProgram = await prisma.assistanceProgram.create({ data: { name: `Rollback Test ${tag}`, capacity: 1 } });
+    createdProgramIds.push(rollbackProgram.id);
+    let successfullyInsertedId;
+    const rollbackSentinel = new Error('intentional rollback probe after a successful write');
     await assert.rejects(prisma.$transaction(async (tx) => {
-      await tx.assistanceApplication.create({ data: { programId: program.id, youthId: profiles[0].id, statement: 'Rollback fixture statement', status: 'REJECTED' } });
-      throw new Error('intentional rollback probe');
-    }));
-    assert.equal(await prisma.assistanceApplication.count({ where: { programId: program.id } }), before, 'failed transaction must not persist writes');
+      const inserted = await tx.assistanceApplication.create({ data: {
+        programId: rollbackProgram.id,
+        youthId: profiles[0].id,
+        statement: 'Successful synthetic write before rollback.',
+        status: 'WAITLISTED',
+      } });
+      successfullyInsertedId = inserted.id;
+      assert.ok(successfullyInsertedId, 'write must return its created identifier before rollback');
+      throw rollbackSentinel;
+    }), (error) => error === rollbackSentinel);
+    assert.ok(successfullyInsertedId);
+    assert.equal(await prisma.assistanceApplication.findUnique({ where: { id: successfullyInsertedId } }), null, 'successful transaction write must be absent after rollback');
+    assert.equal(await prisma.assistanceApplication.count({ where: { programId: rollbackProgram.id } }), 0, 'rollback must leave the fixture program empty');
   } finally {
     await prisma.assistanceApplication.deleteMany({ where: { youthId: { in: createdProfileIds } } });
     await prisma.eventRegistration.deleteMany({ where: { youthId: { in: createdProfileIds } } });

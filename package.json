@@ -9,7 +9,8 @@
     "test": "node --test",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:seed": "node prisma/seed.js"
+    "db:seed": "node prisma/seed.js",
+    "db:reset:demo": "node prisma/reset-demo.js"
   },
   "dependencies": {
     "@prisma/client": "6.12.0",

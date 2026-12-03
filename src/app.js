@@ -25,7 +25,13 @@ export function createApp(prisma) {
   app.use(helmet());
   app.use(cors({ origin: config.CORS_ORIGIN }));
   app.use(express.json({ limit: '32kb' }));
-  app.use('/api/auth/login', rateLimit({ windowMs: 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
+  app.use('/api/auth/login', rateLimit({
+    windowMs: 60_000,
+    limit: 10,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    handler: (_req, res) => res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Too many login attempts. Try again shortly.' } }),
+  }));
 
   app.get('/api/health', (_req, res) => res.json({ status: 'ok' }));
 
@@ -55,9 +61,23 @@ export function createApp(prisma) {
     res.json({ data, pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) } });
   });
 
-  app.get('/api/events', async (_req, res) => {
-    const events = await prisma.event.findMany({ orderBy: { startsAt: 'asc' }, include: { _count: { select: { registrations: true } } } });
+  app.get('/api/events', async (req, res) => {
+    const { status } = z.object({ status: z.enum(['upcoming', 'past', 'all']).default('upcoming') }).parse(req.query);
+    const now = new Date();
+    const where = status === 'all' ? {} : { startsAt: status === 'upcoming' ? { gte: now } : { lt: now } };
+    const events = await prisma.event.findMany({ where, orderBy: { startsAt: status === 'past' ? 'desc' : 'asc' }, include: { _count: { select: { registrations: true } } } });
     res.json({ data: events.map(({ _count, ...event }) => ({ ...event, registered: _count.registrations })) });
+  });
+
+  app.get('/api/me/registrations', allowRoles('YOUTH'), async (req, res) => {
+    const youth = await prisma.youthProfile.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+    if (!youth) throw new HttpError(403, 'YOUTH_PROFILE_REQUIRED', 'This account is not linked to a youth profile');
+    const registrations = await prisma.eventRegistration.findMany({
+      where: { youthId: youth.id },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, createdAt: true, checkedInAt: true, event: { select: { id: true, title: true, startsAt: true } } },
+    });
+    res.json({ data: registrations });
   });
 
   app.post('/api/events', allowRoles('ADMIN', 'STAFF'), async (req, res) => {
@@ -90,6 +110,26 @@ export function createApp(prisma) {
       throw new HttpError(existing ? 409 : 404, existing ? 'TICKET_ALREADY_USED' : 'TICKET_NOT_FOUND', existing ? 'This ticket has already been scanned' : 'Ticket is invalid for this event');
     }
     res.json({ data: { checkedIn: true } });
+  });
+
+  app.post('/api/events/:eventId/registrations/:registrationId/ticket/reissue', allowRoles('YOUTH'), async (req, res) => {
+    const eventId = idSchema.parse(req.params.eventId);
+    const registrationId = idSchema.parse(req.params.registrationId);
+    const youth = await prisma.youthProfile.findUnique({ where: { userId: req.user.id }, select: { id: true } });
+    if (!youth) throw new HttpError(403, 'YOUTH_PROFILE_REQUIRED', 'This account is not linked to a youth profile');
+    const registration = await prisma.eventRegistration.findFirst({ where: { id: registrationId, eventId, youthId: youth.id } });
+    if (!registration) throw new HttpError(404, 'REGISTRATION_NOT_FOUND', 'Registration was not found');
+    if (registration.checkedInAt) throw new HttpError(409, 'ATTENDANCE_RECORDED', 'A ticket cannot be reissued after attendance is recorded');
+
+    const ticketToken = crypto.randomBytes(32).toString('base64url');
+    const updated = await prisma.eventRegistration.updateMany({
+      where: { id: registrationId, eventId, youthId: youth.id, ticketHash: registration.ticketHash, checkedInAt: null },
+      data: { ticketHash: toTicketHash(ticketToken) },
+    });
+    if (updated.count === 0) {
+      throw new HttpError(409, 'TICKET_REISSUE_CONFLICT', 'The ticket changed or attendance was recorded; refresh the registration and try again');
+    }
+    res.json({ data: { id: registrationId, eventId, ticketToken, qrDataUrl: await QRCode.toDataURL(ticketToken) } });
   });
 
   app.get('/api/assistance/programs', async (_req, res) => res.json({ data: await prisma.assistanceProgram.findMany({ where: { open: true }, orderBy: { name: 'asc' } }) }));
