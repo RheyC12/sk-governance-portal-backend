@@ -41,7 +41,7 @@ model YouthProfile {
   age       Int
   barangay  String
   createdAt DateTime       @default(now())
-  registrations Registration[]
+  registrations EventRegistration[]
   applications AssistanceApplication[]
   @@index([lastName, firstName])
   @@index([barangay])
